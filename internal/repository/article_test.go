@@ -1,0 +1,101 @@
+
+package repository
+
+import (
+	"context"
+	"path/filepath"
+	"runtime"
+	"testing"
+	"time"
+
+	"articlesvc-kd7/internal/config"
+	"articlesvc-kd7/internal/model"
+	"articlesvc-kd7/internal/database"
+
+	"github.com/joho/godotenv"
+)
+
+func TestArticleRepositoryCreate(t *testing.T) {
+	_, filename, _, ok := runtime.Caller(0)
+	if !ok {
+		t.Fatal("Failed to get test file location")
+	}
+
+	projectRoot := filepath.Join(filepath.Dir(filename), "../..")
+	envPath := filepath.Join(projectRoot, ".env")
+
+	env, err := godotenv.Read(envPath)
+	if err != nil {
+		t.Fatalf("Failed to read .env file: %v", err)
+	}
+
+	cfg := &config.Config{
+		AppPort:    env["APP_PORT"],
+		DBHost:     env["DB_HOST"],
+		DBPort:     env["DB_PORT"],
+		DBUser:     env["DB_USER"],
+		DBPassword: env["DB_PASSWORD"],
+		DBName:     env["DB_NAME"],
+		DBSSLMode:  env["DB_SSLMODE"],
+	}
+
+	db, err := database.Connect(cfg)
+	if err != nil {
+		t.Fatalf("Failed to connect to database: %v", err)
+	}
+	
+	t.Cleanup(func() {
+		if err := db.Close(); err != nil {
+			t.Errorf("Failed to close database connection: %v", err)
+		}
+	})
+
+	repo := NewArticleRepository(db)
+
+	t.Cleanup(func() {
+		_, err := db.Exec(
+			"DELETE FROM articles_kd7 WHERE author_id = $1 AND title = $2",
+			"author-test-001",
+			"Testing Article Repository",
+		)
+		if err != nil {
+			t.Errorf("Failed to clean up test article: %v", err)
+		}
+	})
+
+	req := model.CreateArticleRequest{
+		AuthorID: "author-test-001",
+		Title:    "Testing Article Repository",
+		Body:     "This is an integration test for creating an article.",
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	article, err := repo.Create(ctx, req)
+	if err != nil {
+		t.Fatalf("Failed to create article: %v", err)
+	}
+
+	if article.ID == "" {
+		t.Error("Expected article ID to be generated")
+	}
+
+	if article.AuthorID != req.AuthorID {
+		t.Errorf("Expected author ID %q, got %q", req.AuthorID, article.AuthorID)
+	}
+
+	if article.Title != req.Title {
+		t.Errorf("Expected title %q, got %q", req.Title, article.Title)
+	}
+
+	if article.Body != req.Body {
+		t.Errorf("Expected body %q, got %q", req.Body, article.Body)
+	}
+
+	if article.CreatedAt.IsZero() {
+		t.Error("Expected created_at to be populated")
+	}
+
+	t.Logf("Successfully created article with ID: %s", article.ID)
+}
