@@ -43,7 +43,7 @@ func TestArticleRepositoryCreate(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Failed to connect to database: %v", err)
 	}
-	
+
 	t.Cleanup(func() {
 		if err := db.Close(); err != nil {
 			t.Errorf("Failed to close database connection: %v", err)
@@ -98,4 +98,115 @@ func TestArticleRepositoryCreate(t *testing.T) {
 	}
 
 	t.Logf("Successfully created article with ID: %s", article.ID)
+}
+
+func TestArticleRepositoryList(t *testing.T) {
+    _, filename, _, ok := runtime.Caller(0)
+    if !ok {
+        t.Fatal("Failed to get test file location")
+    }
+
+    projectRoot := filepath.Join(filepath.Dir(filename), "../..")
+    env, err := godotenv.Read(filepath.Join(projectRoot, ".env"))
+    if err != nil {
+        t.Fatalf("Failed to read .env file: %v", err)
+    }
+
+    cfg := &config.Config{
+        AppPort:    env["APP_PORT"],
+        DBHost:     env["DB_HOST"],
+        DBPort:     env["DB_PORT"],
+        DBUser:     env["DB_USER"],
+        DBPassword: env["DB_PASSWORD"],
+        DBName:     env["DB_NAME"],
+        DBSSLMode:  env["DB_SSLMODE"],
+    }
+
+    db, err := database.Connect(cfg)
+    if err != nil {
+        t.Fatalf("Failed to connect to database: %v", err)
+    }
+
+    t.Cleanup(func() {
+        if err := db.Close(); err != nil {
+            t.Errorf("Failed to close database connection: %v", err)
+        }
+    })
+
+    repo := NewArticleRepository(db)
+
+    var articleIDs []string
+
+    t.Cleanup(func() {
+        for _, id := range articleIDs {
+            _, err := db.Exec(
+                "DELETE FROM articles_kd7 WHERE id = $1",
+                id,
+            )
+            if err != nil {
+                t.Errorf("Failed to clean up article: %v", err)
+            }
+        }
+    })
+
+    ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+    defer cancel()
+
+    older, err := repo.Create(ctx, model.CreateArticleRequest{
+        AuthorID: "author-test-001",
+        Title:    "Older Test Article",
+        Body:     "This is the older test article.",
+    })
+    if err != nil {
+        t.Fatalf("Failed to create older article: %v", err)
+    }
+    articleIDs = append(articleIDs, older.ID)
+
+    newer, err := repo.Create(ctx, model.CreateArticleRequest{
+        AuthorID: "author-test-001",
+        Title:    "Newer Test Article",
+        Body:     "This is the newer test article.",
+    })
+    if err != nil {
+        t.Fatalf("Failed to create newer article: %v", err)
+    }
+    articleIDs = append(articleIDs, newer.ID)
+
+    _, err = db.Exec(`
+        UPDATE articles_kd7
+        SET created_at = CASE
+			WHEN id = $1 THEN TIMESTAMPTZ '2026-01-01 10:00:00+07'
+			WHEN id = $2 THEN TIMESTAMPTZ '2026-01-02 10:00:00+07'
+        END
+        WHERE id IN ($1, $2)
+    `, older.ID, newer.ID)
+    if err != nil {
+        t.Fatalf("Failed to update test article timestamps: %v", err)
+    }
+
+    articles, err := repo.List(ctx)
+    if err != nil {
+        t.Fatalf("Failed to list articles: %v", err)
+    }
+
+    olderIndex, newerIndex := -1, -1
+
+    for i, article := range articles {
+        if article.ID == older.ID {
+            olderIndex = i
+        }
+        if article.ID == newer.ID {
+            newerIndex = i
+        }
+    }
+
+    if olderIndex == -1 || newerIndex == -1 {
+        t.Fatal("Expected test articles to appear in the list")
+    }
+
+    if newerIndex >= olderIndex {
+        t.Error("Expected newer article to appear before older article")
+    }
+
+    t.Logf("Successfully listed %d articles", len(articles))
 }

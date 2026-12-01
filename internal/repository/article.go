@@ -60,3 +60,44 @@ func (r *ArticleRepository) Create(
 
 	return article, nil
 }
+
+func (r *ArticleRepository) List(
+    ctx context.Context,
+) ([]model.Article, error) {
+    query := `
+        SELECT id, author_id, title, body, created_at
+        FROM articles_kd7
+        ORDER BY created_at DESC
+    `
+
+    rows, err := r.db.QueryContext(ctx, query)
+    if err != nil {
+        return nil, fmt.Errorf("list articles: %w", err)
+    }
+    defer rows.Close()
+
+    var articles []model.Article
+
+    for rows.Next() {
+        var article model.Article
+
+        err := rows.Scan(
+            &article.ID,
+            &article.AuthorID,
+            &article.Title,
+            &article.Body,
+            &article.CreatedAt,
+        )
+        if err != nil {
+            return nil, fmt.Errorf("scan article: %w", err)
+        }
+
+        articles = append(articles, article)
+    }
+
+    if err := rows.Err(); err != nil {
+        return nil, fmt.Errorf("iterate articles: %w", err)
+    }
+
+    return articles, nil
+}
