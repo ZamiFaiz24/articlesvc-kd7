@@ -270,6 +270,13 @@ func TestArticleRepositoryListByAuthor(t *testing.T) {
 
 	var articleIDs []string
 
+	authorIDs := []string{
+		"author-test-list-duplicate-001",
+		"author-test-list-duplicate-002",
+	}
+
+	testAuthorName := "Repository Test Duplicate Author"
+
 	t.Cleanup(func() {
 		for _, id := range articleIDs {
 			_, err := db.Exec(
@@ -280,15 +287,31 @@ func TestArticleRepositoryListByAuthor(t *testing.T) {
 				t.Errorf("Failed to clean up article: %v", err)
 			}
 		}
+
+		for _, authorID := range authorIDs {
+			_, err := db.Exec(
+				"DELETE FROM authors WHERE id = $1",
+				authorID,
+			)
+			if err != nil {
+				t.Errorf("Failed to clean up test author: %v", err)
+			}
+		}
 	})
+
+	for _, authorID := range authorIDs {
+		_, err := db.Exec(
+			"INSERT INTO authors (id, name) VALUES ($1, $2)",
+			authorID,
+			testAuthorName,
+		)
+		if err != nil {
+			t.Fatalf("Failed to create test author: %v", err)
+		}
+	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-
-	authorIDs := []string{
-		"author-test-002",
-		"author-test-003",
-	}
 
 	for i, authorID := range authorIDs {
 		article, err := repo.Create(ctx, model.CreateArticleRequest{
@@ -304,7 +327,7 @@ func TestArticleRepositoryListByAuthor(t *testing.T) {
 	}
 
 	articles, err := repo.List(ctx, ArticleListParams{
-		AuthorName: "Duplicate Author",
+		AuthorName: testAuthorName,
 		Limit:      20,
 	})
 	if err != nil {
