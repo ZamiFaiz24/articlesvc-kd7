@@ -1,9 +1,9 @@
-
 package main
 
 import (
 	"log"
 	"net/http"
+	"time"
 
 	"articlesvc-kd7/internal/config"
 	"articlesvc-kd7/internal/database"
@@ -29,16 +29,20 @@ func main() {
 	articleHandler := handler.NewArticleHandler(articleRepo)
 
 	mux.HandleFunc("GET /articles", articleHandler.List)
-
 	mux.HandleFunc("POST /articles", articleHandler.Create)
-
 	mux.HandleFunc("GET /health", handler.Health)
 
 	addr := ":" + cfg.AppPort
 
 	log.Printf("Article Service starting on %s", addr)
 
-	if err := http.ListenAndServe(addr, mux); err != nil {
-		log.Printf("HTTP server stopped: %v", err)
+	server := &http.Server{
+		Addr:              addr,
+		Handler:           mux,
+		ReadHeaderTimeout: 5 * time.Second,
+	}
+
+	if err := server.ListenAndServe(); err != nil {
+		log.Fatalf("HTTP server failed: %v", err)
 	}
 }
