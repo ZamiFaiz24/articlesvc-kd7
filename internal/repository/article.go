@@ -4,12 +4,21 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"time"
 
 	"articlesvc-kd7/internal/model"
 )
 
 type ArticleRepository struct {
 	db *sql.DB
+}
+
+type ArticleListParams struct {
+    AuthorName      string
+    SearchQuery     string
+    Limit           int
+    CursorCreatedAt *time.Time
+    CursorID        string
 }
 
 func NewArticleRepository(db *sql.DB) *ArticleRepository {
@@ -63,10 +72,9 @@ func (r *ArticleRepository) Create(
 
 func (r *ArticleRepository) List(
     ctx context.Context,
-    authorName string,
-	searchQuery string,
+    params ArticleListParams,
 ) ([]model.Article, error) {
-   query := `
+    query := `
 		SELECT
 			a.id,
 			a.author_id,
@@ -107,10 +115,16 @@ func (r *ArticleRepository) List(
 					)
 				)
 			)
-		ORDER BY a.created_at DESC
+			AND (
+				$3::timestamptz IS NULL
+				OR (a.created_at, a.id) < ($3, $4)
+			)
+		ORDER BY a.created_at DESC, a.id DESC
+		LIMIT $5
 	`
 
-    rows, err := r.db.QueryContext(ctx, query, authorName, searchQuery)
+    rows, err := r.db.QueryContext(
+		ctx, query, params.AuthorName, params.SearchQuery, params.CursorCreatedAt, params.CursorID, params.Limit)
     if err != nil {
         return nil, fmt.Errorf("list articles: %w", err)
     }
