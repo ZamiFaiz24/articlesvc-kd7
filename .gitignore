@@ -21,3 +21,6 @@ Thumbs.db
 
 # Logs
 *.log
+
+# Raw k6 load test results
+loadtest/results/*.json
