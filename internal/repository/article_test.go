@@ -137,6 +137,20 @@ func TestArticleRepositoryList(t *testing.T) {
 
 	var articleIDs []string
 
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	authorID := "author-test-list-001"
+	authorName := "Repository List Test Author"
+
+	_, err = db.ExecContext(ctx, `
+        INSERT INTO authors (id, name)
+        VALUES ($1, $2)
+    `, authorID, authorName)
+	if err != nil {
+		t.Fatalf("Failed to create test author: %v", err)
+	}
+
 	t.Cleanup(func() {
 		for _, id := range articleIDs {
 			_, err := db.Exec(
@@ -147,13 +161,18 @@ func TestArticleRepositoryList(t *testing.T) {
 				t.Errorf("Failed to clean up article: %v", err)
 			}
 		}
+
+		_, err := db.Exec(
+			"DELETE FROM authors WHERE id = $1",
+			authorID,
+		)
+		if err != nil {
+			t.Errorf("Failed to clean up test author: %v", err)
+		}
 	})
 
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-
 	older, err := repo.Create(ctx, model.CreateArticleRequest{
-		AuthorID: "author-test-001",
+		AuthorID: authorID,
 		Title:    "Older Test Article",
 		Body:     "This is the older test article.",
 	})
@@ -163,7 +182,7 @@ func TestArticleRepositoryList(t *testing.T) {
 	articleIDs = append(articleIDs, older.ID)
 
 	newer, err := repo.Create(ctx, model.CreateArticleRequest{
-		AuthorID: "author-test-001",
+		AuthorID: authorID,
 		Title:    "Newer Test Article",
 		Body:     "This is the newer test article.",
 	})
@@ -185,7 +204,8 @@ func TestArticleRepositoryList(t *testing.T) {
 	}
 
 	articles, err := repo.List(ctx, ArticleListParams{
-		Limit: 20,
+		AuthorName: authorName,
+		Limit:      20,
 	})
 	if err != nil {
 		t.Fatalf("Failed to list articles: %v", err)
@@ -442,7 +462,16 @@ func TestArticleRepositoryListPagination(t *testing.T) {
 	repo := NewArticleRepository(db)
 	ctx := context.Background()
 
-	authorID := "author-test-001"
+	authorID := "author-test-pagination-001"
+	authorName := "Pagination Test Author"
+
+	_, err = db.ExecContext(ctx, `
+        INSERT INTO authors (id, name)
+        VALUES ($1, $2)
+    `, authorID, authorName)
+	if err != nil {
+		t.Fatalf("Failed to create test author: %v", err)
+	}
 
 	requests := []model.CreateArticleRequest{
 		{
@@ -474,17 +503,25 @@ func TestArticleRepositoryListPagination(t *testing.T) {
 
 	var articleIDs []string
 
-	t.Cleanup(func() {
-		for _, id := range articleIDs {
-			_, err := db.Exec(
-				"DELETE FROM articles_kd7 WHERE id = $1",
-				id,
-			)
-			if err != nil {
-				t.Errorf("Failed to clean up article %s: %v", id, err)
-			}
-		}
-	})
+    t.Cleanup(func() {
+        for _, id := range articleIDs {
+            _, err := db.Exec(
+                "DELETE FROM articles_kd7 WHERE id = $1",
+                id,
+            )
+            if err != nil {
+                t.Errorf("Failed to clean up article %s: %v", id, err)
+            }
+        }
+
+        _, err := db.Exec(
+            "DELETE FROM authors WHERE id = $1",
+            authorID,
+        )
+        if err != nil {
+            t.Errorf("Failed to clean up test author: %v", err)
+        }
+    })
 
 	for _, req := range requests {
 		article, err := repo.Create(ctx, req)
@@ -516,7 +553,8 @@ func TestArticleRepositoryListPagination(t *testing.T) {
 	}
 
 	firstPage, err := repo.List(ctx, ArticleListParams{
-		Limit: 2,
+		AuthorName: authorName,
+		Limit:      2,
 	})
 	if err != nil {
 		t.Fatalf("Failed to get first page: %v", err)
@@ -544,30 +582,31 @@ func TestArticleRepositoryListPagination(t *testing.T) {
 			firstPage[1].ID, expectedSecondID)
 	}
 
-    newArticle, err := repo.Create(ctx, model.CreateArticleRequest{
-        AuthorID: authorID,
-        Title:    "Pagination Article New",
-        Body:     "Article inserted after first page was fetched",
-    })
-    if err != nil {
-        t.Fatalf("Failed to create new article: %v", err)
-    }
+	newArticle, err := repo.Create(ctx, model.CreateArticleRequest{
+		AuthorID: authorID,
+		Title:    "Pagination Article New",
+		Body:     "Article inserted after first page was fetched",
+	})
+	if err != nil {
+		t.Fatalf("Failed to create new article: %v", err)
+	}
 
-    articleIDs = append(articleIDs, newArticle.ID)
+	articleIDs = append(articleIDs, newArticle.ID)
 
-    _, err = db.ExecContext(
-        ctx,
-        "UPDATE articles_kd7 SET created_at = $1 WHERE id = $2",
-        time.Date(2026, 1, 5, 10, 0, 0, 0, time.FixedZone("WIB", 7*60*60)),
-        newArticle.ID,
-    )
-    if err != nil {
-        t.Fatalf("Failed to update new article timestamp: %v", err)
-    }
+	_, err = db.ExecContext(
+		ctx,
+		"UPDATE articles_kd7 SET created_at = $1 WHERE id = $2",
+		time.Date(2026, 1, 5, 10, 0, 0, 0, time.FixedZone("WIB", 7*60*60)),
+		newArticle.ID,
+	)
+	if err != nil {
+		t.Fatalf("Failed to update new article timestamp: %v", err)
+	}
 
 	lastArticle := firstPage[len(firstPage)-1]
 
 	secondPage, err := repo.List(ctx, ArticleListParams{
+		AuthorName:      authorName,
 		Limit:           2,
 		CursorCreatedAt: &lastArticle.CreatedAt,
 		CursorID:        lastArticle.ID,

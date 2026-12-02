@@ -14,11 +14,11 @@ type ArticleRepository struct {
 }
 
 type ArticleListParams struct {
-    AuthorName      string
-    SearchQuery     string
-    Limit           int
-    CursorCreatedAt *time.Time
-    CursorID        string
+	AuthorName      string
+	SearchQuery     string
+	Limit           int
+	CursorCreatedAt *time.Time
+	CursorID        string
 }
 
 func NewArticleRepository(db *sql.DB) *ArticleRepository {
@@ -71,10 +71,10 @@ func (r *ArticleRepository) Create(
 }
 
 func (r *ArticleRepository) List(
-    ctx context.Context,
-    params ArticleListParams,
+	ctx context.Context,
+	params ArticleListParams,
 ) ([]model.Article, error) {
-    query := `
+	query := `
 		SELECT
 			a.id,
 			a.author_id,
@@ -123,35 +123,35 @@ func (r *ArticleRepository) List(
 		LIMIT $5
 	`
 
-    rows, err := r.db.QueryContext(
+	rows, err := r.db.QueryContext(
 		ctx, query, params.AuthorName, params.SearchQuery, params.CursorCreatedAt, params.CursorID, params.Limit)
-    if err != nil {
-        return nil, fmt.Errorf("list articles: %w", err)
-    }
-    defer rows.Close()
+	if err != nil {
+		return nil, fmt.Errorf("list articles: %w", err)
+	}
+	defer rows.Close()
 
-    var articles []model.Article
+	articles := make([]model.Article, 0)
 
-    for rows.Next() {
-        var article model.Article
+	for rows.Next() {
+		var article model.Article
 
-        err := rows.Scan(
-            &article.ID,
-            &article.AuthorID,
-            &article.Title,
-            &article.Body,
-            &article.CreatedAt,
-        )
-        if err != nil {
-            return nil, fmt.Errorf("scan article: %w", err)
-        }
+		err := rows.Scan(
+			&article.ID,
+			&article.AuthorID,
+			&article.Title,
+			&article.Body,
+			&article.CreatedAt,
+		)
+		if err != nil {
+			return nil, fmt.Errorf("scan article: %w", err)
+		}
 
-        articles = append(articles, article)
-    }
+		articles = append(articles, article)
+	}
 
-    if err := rows.Err(); err != nil {
-        return nil, fmt.Errorf("iterate articles: %w", err)
-    }
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate articles: %w", err)
+	}
 
-    return articles, nil
+	return articles, nil
 }
