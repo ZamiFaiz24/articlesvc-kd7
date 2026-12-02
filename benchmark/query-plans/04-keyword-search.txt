@@ -1,0 +1,20 @@
+SCENARIO: Keyword Search
+DATASET: Approximately 1 million articles
+KEYWORD: petani
+SEARCH: Indonesian and English full-text search
+
+SQL:
+[Tempel query di atas]
+
+EXECUTION PLAN:
+"QUERY PLAN"
+"Limit  (cost=0.42..31.10 rows=20 width=218) (actual time=0.479..2.832 rows=20 loops=1)"
+"  Buffers: shared hit=8"
+"  ->  Index Scan using idx_articles_kd7_created_id on articles_kd7 a  (cost=0.42..1150140.59 rows=749935 width=218) (actual time=0.478..2.827 rows=20 loops=1)"
+"        Filter: (((to_tsvector('indonesian'::regconfig, ((title || ' '::text) || body)) || to_tsvector('english'::regconfig, ((title || ' '::text) || body))) @@ '''tani'''::tsquery) OR ((to_tsvector('indonesian'::regconfig, ((title || ' '::text) || body)) || to_tsvector('english'::regconfig, ((title || ' '::text) || body))) @@ '''petani'''::tsquery))"
+"        Rows Removed by Filter: 23"
+"        Buffers: shared hit=8"
+"Planning:"
+"  Buffers: shared hit=40"
+"Planning Time: 7.755 ms"
+"Execution Time: 2.877 ms"

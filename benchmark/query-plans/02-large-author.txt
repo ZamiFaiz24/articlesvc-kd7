@@ -1,0 +1,42 @@
+SCENARIO: Large Author Filter
+DATASET: Approximately 1 million articles
+FILTER: Benchmark Main Author (approximately 300,000 articles)
+
+SQL:
+EXPLAIN (ANALYZE, BUFFERS)
+SELECT
+    a.id,
+    a.author_id,
+    a.title,
+    a.body,
+    a.created_at
+FROM articles_kd7 a
+JOIN authors au ON au.id = a.author_id
+WHERE au.name = 'Benchmark Main Author'
+ORDER BY a.created_at DESC, a.id DESC
+LIMIT 20;
+
+EXECUTION PLAN:
+"QUERY PLAN"
+"Limit  (cost=1473.16..1473.21 rows=20 width=218) (actual time=718.569..718.574 rows=20 loops=1)"
+"  Buffers: shared hit=12836"
+"  ->  Sort  (cost=1473.16..1474.13 rows=390 width=218) (actual time=718.567..718.569 rows=20 loops=1)"
+"        Sort Key: a.created_at DESC, a.id DESC"
+"        Sort Method: top-N heapsort  Memory: 30kB"
+"        Buffers: shared hit=12836"
+"        ->  Nested Loop  (cost=23.73..1462.78 rows=390 width=218) (actual time=193.765..644.689 rows=300000 loops=1)"
+"              Buffers: shared hit=12830"
+"              ->  Index Scan using idx_authors_name on authors au  (cost=0.28..8.30 rows=1 width=30) (actual time=0.326..0.330 rows=1 loops=1)"
+"                    Index Cond: (name = 'Benchmark Main Author'::text)"
+"                    Buffers: shared hit=3"
+"              ->  Bitmap Heap Scan on articles_kd7 a  (cost=23.45..1450.58 rows=390 width=218) (actual time=193.414..594.075 rows=300000 loops=1)"
+"                    Recheck Cond: (author_id = au.id)"
+"                    Heap Blocks: exact=9376"
+"                    Buffers: shared hit=12827"
+"                    ->  Bitmap Index Scan on idx_articles_kd7_author_created  (cost=0.00..23.35 rows=390 width=0) (actual time=192.102..192.102 rows=300002 loops=1)"
+"                          Index Cond: (author_id = au.id)"
+"                          Buffers: shared hit=3451"
+"Planning:"
+"  Buffers: shared hit=94"
+"Planning Time: 4.331 ms"
+"Execution Time: 719.034 ms"

@@ -1,0 +1,25 @@
+SCENARIO: Unfiltered Article List
+DATASET: Approximately 1 million articles
+
+SQL:
+EXPLAIN (ANALYZE, BUFFERS)
+SELECT
+    a.id,
+    a.author_id,
+    a.title,
+    a.body,
+    a.created_at
+FROM articles_kd7 a
+ORDER BY a.created_at DESC, a.id DESC
+LIMIT 20;
+
+EXECUTION PLAN:
+"QUERY PLAN"
+"Limit  (cost=0.42..2.83 rows=20 width=218) (actual time=0.046..0.066 rows=20 loops=1)"
+"  Buffers: shared hit=7"
+"  ->  Index Scan using idx_articles_kd7_created_id on articles_kd7 a  (cost=0.42..120138.53 rows=1000002 width=218) (actual time=0.043..0.061 rows=20 loops=1)"
+"        Buffers: shared hit=7"
+"Planning:"
+"  Buffers: shared hit=144"
+"Planning Time: 5.735 ms"
+"Execution Time: 0.331 ms"
