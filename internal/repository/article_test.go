@@ -184,7 +184,7 @@ func TestArticleRepositoryList(t *testing.T) {
         t.Fatalf("Failed to update test article timestamps: %v", err)
     }
 
-    articles, err := repo.List(ctx ,"")
+    articles, err := repo.List(ctx ,"", "")
     if err != nil {
         t.Fatalf("Failed to list articles: %v", err)
     }
@@ -281,7 +281,7 @@ func TestArticleRepositoryListByAuthor(t *testing.T) {
         articleIDs = append(articleIDs, article.ID)
     }
 
-    articles, err := repo.List(ctx, "Duplicate Author")
+    articles, err := repo.List(ctx, "Duplicate Author", "")
     if err != nil {
         t.Fatalf("Failed to list articles by author: %v", err)
     }
@@ -303,4 +303,96 @@ func TestArticleRepositoryListByAuthor(t *testing.T) {
     }
 
     t.Logf("Successfully filtered articles from %d authors with the same name", len(foundAuthors))
+}
+
+func TestArticleRepositorySearch(t *testing.T) {
+    _, filename, _, ok := runtime.Caller(0)
+    if !ok {
+        t.Fatal("Failed to get test file location")
+    }
+
+    projectRoot := filepath.Join(filepath.Dir(filename), "../..")
+    envPath := filepath.Join(projectRoot, ".env")
+
+    env, err := godotenv.Read(envPath)
+    if err != nil {
+        t.Fatalf("Failed to read .env file: %v", err)
+    }
+
+    cfg := &config.Config{
+        AppPort:    env["APP_PORT"],
+        DBHost:     env["DB_HOST"],
+        DBPort:     env["DB_PORT"],
+        DBUser:     env["DB_USER"],
+        DBPassword: env["DB_PASSWORD"],
+        DBName:     env["DB_NAME"],
+        DBSSLMode:  env["DB_SSLMODE"],
+    }
+
+    db, err := database.Connect(cfg)
+    if err != nil {
+        t.Fatalf("Failed to connect to database: %v", err)
+    }
+
+    t.Cleanup(func() {
+        if err := db.Close(); err != nil {
+            t.Errorf("Failed to close database connection: %v", err)
+        }
+    })
+
+    repo := NewArticleRepository(db)
+
+    ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+    defer cancel()
+
+    article, err := repo.Create(ctx, model.CreateArticleRequest{
+        AuthorID: "author-test-001",
+        Title:    "Multilingual Search Test",
+        Body:     "Petani sedang bertani. The team developed software.",
+    })
+    if err != nil {
+        t.Fatalf("Failed to create test article: %v", err)
+    }
+
+    t.Cleanup(func() {
+        _, err := db.Exec(
+            "DELETE FROM articles_kd7 WHERE id = $1",
+            article.ID,
+        )
+        if err != nil {
+            t.Errorf("Failed to clean up test article: %v", err)
+        }
+    })
+
+    // Test Indonesian keyword search.
+    indonesianResults, err := repo.List(ctx, "", "pertanian")
+    if err != nil {
+        t.Fatalf("Failed Indonesian search: %v", err)
+    }
+
+    if !containsArticle(indonesianResults, article.ID) {
+        t.Error("Expected Indonesian search to find the test article")
+    }
+
+    // Test English keyword search.
+    englishResults, err := repo.List(ctx, "", "developing")
+    if err != nil {
+        t.Fatalf("Failed English search: %v", err)
+    }
+
+    if !containsArticle(englishResults, article.ID) {
+        t.Error("Expected English search to find the test article")
+    }
+
+    t.Log("Successfully searched articles using Indonesian and English keywords")
+}
+
+func containsArticle(articles []model.Article, id string) bool {
+    for _, article := range articles {
+        if article.ID == id {
+            return true
+        }
+    }
+
+    return false
 }

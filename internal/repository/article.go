@@ -64,6 +64,7 @@ func (r *ArticleRepository) Create(
 func (r *ArticleRepository) List(
     ctx context.Context,
     authorName string,
+	searchQuery string,
 ) ([]model.Article, error) {
    query := `
 		SELECT
@@ -74,11 +75,42 @@ func (r *ArticleRepository) List(
 			a.created_at
 		FROM articles_kd7 a
 		JOIN authors au ON au.id = a.author_id
-		WHERE ($1 = '' OR au.name = $1)
+		WHERE
+			($1 = '' OR au.name = $1)
+			AND (
+				$2 = ''
+				OR (
+					(
+						to_tsvector(
+							'indonesian'::regconfig,
+							a.title || ' ' || a.body
+						)
+						||
+						to_tsvector(
+							'english'::regconfig,
+							a.title || ' ' || a.body
+						)
+					) @@ websearch_to_tsquery('indonesian', $2)
+					OR
+					(
+						(
+							to_tsvector(
+								'indonesian'::regconfig,
+								a.title || ' ' || a.body
+							)
+							||
+							to_tsvector(
+								'english'::regconfig,
+								a.title || ' ' || a.body
+							)
+						) @@ websearch_to_tsquery('english', $2)
+					)
+				)
+			)
 		ORDER BY a.created_at DESC
 	`
 
-    rows, err := r.db.QueryContext(ctx, query, authorName)
+    rows, err := r.db.QueryContext(ctx, query, authorName, searchQuery)
     if err != nil {
         return nil, fmt.Errorf("list articles: %w", err)
     }
