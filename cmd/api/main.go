@@ -8,6 +8,7 @@ import (
 	"articlesvc-kd7/internal/config"
 	"articlesvc-kd7/internal/database"
 	"articlesvc-kd7/internal/handler"
+	"articlesvc-kd7/internal/repository"
 )
 
 func main() {
@@ -23,6 +24,13 @@ func main() {
 	defer db.Close()
 
 	mux := http.NewServeMux()
+
+	articleRepo := repository.NewArticleRepository(db)
+	articleHandler := handler.NewArticleHandler(articleRepo)
+
+	mux.HandleFunc("GET /articles", articleHandler.List)
+
+	mux.HandleFunc("POST /articles", articleHandler.Create)
 
 	mux.HandleFunc("GET /health", handler.Health)
 
