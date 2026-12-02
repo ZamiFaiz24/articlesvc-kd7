@@ -63,14 +63,22 @@ func (r *ArticleRepository) Create(
 
 func (r *ArticleRepository) List(
     ctx context.Context,
+    authorName string,
 ) ([]model.Article, error) {
-    query := `
-        SELECT id, author_id, title, body, created_at
-        FROM articles_kd7
-        ORDER BY created_at DESC
-    `
+   query := `
+		SELECT
+			a.id,
+			a.author_id,
+			a.title,
+			a.body,
+			a.created_at
+		FROM articles_kd7 a
+		JOIN authors au ON au.id = a.author_id
+		WHERE ($1 = '' OR au.name = $1)
+		ORDER BY a.created_at DESC
+	`
 
-    rows, err := r.db.QueryContext(ctx, query)
+    rows, err := r.db.QueryContext(ctx, query, authorName)
     if err != nil {
         return nil, fmt.Errorf("list articles: %w", err)
     }

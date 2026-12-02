@@ -1,8 +1,8 @@
-
 package repository
 
 import (
 	"context"
+    "fmt"
 	"path/filepath"
 	"runtime"
 	"testing"
@@ -184,7 +184,7 @@ func TestArticleRepositoryList(t *testing.T) {
         t.Fatalf("Failed to update test article timestamps: %v", err)
     }
 
-    articles, err := repo.List(ctx)
+    articles, err := repo.List(ctx ,"")
     if err != nil {
         t.Fatalf("Failed to list articles: %v", err)
     }
@@ -209,4 +209,98 @@ func TestArticleRepositoryList(t *testing.T) {
     }
 
     t.Logf("Successfully listed %d articles", len(articles))
+}
+
+func TestArticleRepositoryListByAuthor(t *testing.T) {
+    _, filename, _, ok := runtime.Caller(0)
+    if !ok {
+        t.Fatal("Failed to get test file location")
+    }
+
+    projectRoot := filepath.Join(filepath.Dir(filename), "../..")
+    env, err := godotenv.Read(filepath.Join(projectRoot, ".env"))
+    if err != nil {
+        t.Fatalf("Failed to read .env file: %v", err)
+    }
+
+    cfg := &config.Config{
+        AppPort:    env["APP_PORT"],
+        DBHost:     env["DB_HOST"],
+        DBPort:     env["DB_PORT"],
+        DBUser:     env["DB_USER"],
+        DBPassword: env["DB_PASSWORD"],
+        DBName:     env["DB_NAME"],
+        DBSSLMode:  env["DB_SSLMODE"],
+    }
+
+    db, err := database.Connect(cfg)
+    if err != nil {
+        t.Fatalf("Failed to connect to database: %v", err)
+    }
+
+    t.Cleanup(func() {
+        if err := db.Close(); err != nil {
+            t.Errorf("Failed to close database connection: %v", err)
+        }
+    })
+
+    repo := NewArticleRepository(db)
+
+    var articleIDs []string
+
+    t.Cleanup(func() {
+        for _, id := range articleIDs {
+            _, err := db.Exec(
+                "DELETE FROM articles_kd7 WHERE id = $1",
+                id,
+            )
+            if err != nil {
+                t.Errorf("Failed to clean up article: %v", err)
+            }
+        }
+    })
+
+    ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+    defer cancel()
+
+    authorIDs := []string{
+        "author-test-002",
+        "author-test-003",
+    }
+
+    for i, authorID := range authorIDs {
+        article, err := repo.Create(ctx, model.CreateArticleRequest{
+            AuthorID: authorID,
+            Title:    fmt.Sprintf("Duplicate Author Article %d", i+1),
+            Body:     "Testing duplicate author names.",
+        })
+        if err != nil {
+            t.Fatalf("Failed to create test article: %v", err)
+        }
+
+        articleIDs = append(articleIDs, article.ID)
+    }
+
+    articles, err := repo.List(ctx, "Duplicate Author")
+    if err != nil {
+        t.Fatalf("Failed to list articles by author: %v", err)
+    }
+
+    if len(articles) != 2 {
+        t.Fatalf("Expected 2 articles, got %d", len(articles))
+    }
+
+    foundAuthors := make(map[string]bool)
+
+    for _, article := range articles {
+        foundAuthors[article.AuthorID] = true
+    }
+
+    for _, authorID := range authorIDs {
+        if !foundAuthors[authorID] {
+            t.Errorf("Expected articles from author %s", authorID)
+        }
+    }
+
+    t.Logf("Successfully filtered articles from %d authors with the same name", len(foundAuthors))
 }
